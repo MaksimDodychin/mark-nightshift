@@ -160,7 +160,7 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon.png">
   <meta name="msapplication-TileImage" content="icon-192.png">
   <meta name="msapplication-TileColor" content="#6b21a8">
-  <script>window.__APP_VER = "f75881144c";</script>
+  <script>window.__APP_VER = "5b25fc2a2c";</script>
 </head>
 <body>
 <div id="err"></div>
@@ -1088,6 +1088,15 @@ function spawnChar(x, z, hex, isPlayer) {
   return a;
 }
 
+function removeActor(a) {
+  scene.remove(a.mesh);
+  if (a.тень) {
+    scene.remove(a.тень);
+    a.тень.geometry.dispose();
+    a.тень = null;
+  }
+}
+
 function spawnRobot(x, z) {
   const mesh = buildRobot();
   mesh.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
@@ -1252,6 +1261,7 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 
 const isTouch = matchMedia('(pointer:coarse)').matches;
 let look = null, stickId = null, stickVec = { x:0, y:0 };
+let stickRun = false;
 let yaw = 0, pitch = 0.1;
 /* ═══ 👥 ВДВОЁМ НА ОДНОМ ЭКРАНЕ (заказ Марка 12.09.2026) ═══
    Сверху — первый охранник, снизу — второй. Второй ходит «танком» (вперёд-назад + повороты)
@@ -1285,12 +1295,12 @@ function endPtr(e) {
     if (e.type === 'pointerup' && moved < 12 && held < 450) clickAt(e.clientX, e.clientY);
     look = null;
   }
-  if (stickId === e.pointerId) { stickId = null; stickVec = {x:0,y:0}; $('knob').style.transform = ''; }
+  if (stickId === e.pointerId) { stickId = null; stickRun = false; stickVec = {x:0,y:0}; $('knob').style.transform = ''; }
 }
 stickEl.addEventListener('lostpointercapture', endPtr);
 function resetControls() {
   for (const key in keys) delete keys[key];
-  stickId = null; stickVec = {x:0,y:0}; look = null;
+  stickId = null; stickRun = false; stickVec = {x:0,y:0}; look = null;
   $('knob').style.transform = '';
   for (const k in d2) d2[k] = 0;
   document.querySelectorAll('#dpad2 .on').forEach(button => button.classList.remove('on'));
@@ -1303,7 +1313,10 @@ function updStick(cx, cy) {
   let dx = cx-(r.left+r.width/2), dy = cy-(r.top+r.height/2);
   const max = r.width/2 - 12, len = Math.hypot(dx,dy);
   if (len > max) { dx = dx/len*max; dy = dy/len*max; }
-  stickVec = { x: dx/max, y: dy/max };
+  // Зона покоя в центре, затем полный шаг. По величине отклонения включаем бег.
+  const reach = Math.min(len/max, 1);
+  stickVec = reach < 0.10 ? {x:0, y:0} : {x:dx/(max*reach), y:dy/(max*reach)};
+  stickRun = reach >= 0.65;
   $('knob').style.transform = `translate(${dx}px,${dy}px)`;
 }
 (function(){
@@ -2036,7 +2049,7 @@ function hitShopper(a) {
   if (a.pips && a.pips[a.lives]) a.pips[a.lives].visible = false;
   sfx('hurt'); noise(0.35, 0.2, 900);
   if (a.lives <= 0) {
-    a.alive = false; scene.remove(a.mesh); caught++;
+    a.alive = false; removeActor(a); caught++;
     addCoins(15, 'покупатель пойман');
     bigMsg('😈 ЗАПЫЛЕСОСИЛ ' + caught + ' / ' + shoppersTotal, 1.4, '#c9a6ff');
     checkRobotEnd();
@@ -2132,8 +2145,8 @@ function startGame() {
   shelfItems.forEach(it => { it.taken = false; it.mesh.visible = true; });
   startMusic('day');
 
+  actors.forEach(removeActor);
   actors.length = 0;
-  scene.children.filter(o => o.userData && o.userData.legs).forEach(o => scene.remove(o));
   player = spawnChar(0, HALL.d/2 - 16, 0x1e3a8a, true);
   player2 = null;
   if (вдвоём && !asRobot) {                        // 👥 второй охранник рядом, в жёлтой форме
@@ -2158,7 +2171,7 @@ function startGame() {
     lampRows.forEach(row => { row.lights.forEach(L => L.intensity = 0); row.meshes.forEach(m => m.material.emissiveIntensity = 0.02); });
     stopMusic(); startMusic('night');
     robot.x = player.x; robot.z = player.z;              // роботом играем от места старта
-    scene.remove(player.mesh); actors.splice(actors.indexOf(player), 1);
+    removeActor(player); actors.splice(actors.indexOf(player), 1);
     shoppersTotal = actors.filter(a => !a.isPlayer && !a.isPlayer2).length;
     hint('Ты Робот-Дефект. 🌀 — пылесос (жрёт батарею). У каждого покупателя 3 жизни, и они умеют сбегать в люк.');
   }
@@ -2423,7 +2436,7 @@ function updateActor(a, dt) {
     const l = Math.hypot(mx,mz); if (l > 1) { mx/=l; mz/=l; }
 
     // бег: кнопкой-переключателем 🏃, либо зажатым Shift, либо джойстиком до упора
-    const running = runOn || keys.ShiftLeft || keys.ShiftRight || Math.hypot(stickVec.x,stickVec.y) > 0.75;
+    const running = runOn || keys.ShiftLeft || keys.ShiftRight || stickRun;
     let sp = ((l || thr) ? (running ? CFG.run : CFG.walk) : 0) * upgMul('speed');
     if (inPuddle(a)) { sp *= 0.42; a.wet = 0.6; }        // 💧 в луже вязнешь
     else if (a.wet > 0) a.wet -= dt;
@@ -2512,7 +2525,7 @@ function botLitter(a) {
 }
 function botEscape(a) {
   a.alive = false; a.escaped = true; escapedCount++;
-  scene.remove(a.mesh); sfx('chime');
+  removeActor(a); sfx('chime');
   bigMsg('🕳 ПОКУПАТЕЛЬ СБЕЖАЛ · ушло ' + escapedCount, 1.5, '#8affc0');
   checkRobotEnd();
 }
@@ -2617,51 +2630,57 @@ function рисоватьКадр() {
   }
 }
 
+function updateShift(dt) {
+  time += dt;
+  for (const a of actors) if (a.alive) updateActor(a, dt);
+  if (asRobot) { updateAsRobot(dt); updateFx(dt); updateRobotCamera(dt); }
+  else {
+    if (robot) updateRobot(dt);
+    updateTorch(); updateTorch2();
+    updateFx(dt);
+    updateBarriers();
+    updatePuddles(dt);
+    updateCamera(dt);
+  }
+  if (asRobot) { /* HUD рисует updateAsRobot */ }
+  else if (phase === 'day') {
+    dayLeft -= dt;
+    const m = Math.floor(Math.max(0,dayLeft)/60), sec = Math.floor(Math.max(0,dayLeft)%60);
+    $('stateCard').textContent = '🕒 Магазин закроется через ' + m + ':' + String(sec).padStart(2,'0');
+    if (dayLeft <= 0) closeStore();
+    $('radarCard').textContent = robot && robot.mode === 'clean'
+      ? '🤖 Робот убирает мусор' : '🤖 Робот на обходе';
+    updateHatchRadar();
+  } else if (phase === 'night') {
+    // ночь портится постепенно: каждые 22 секунды новый сбой
+    hazardT -= dt;
+    if (hazardT <= 0) { hazardT = HAZARD_EVERY; spawnHazard(); }
+    if (robot) {
+      const dx = robot.x-player.x, dz = robot.z-player.z, d = Math.hypot(dx,dz);
+      const ang = Math.atan2(dx, dz) - yaw;                 // куда он относительно взгляда
+      const ARR = ['⬆','↗','➡','↘','⬇','↙','⬅','↖'];
+      const a8 = ARR[((Math.round(ang / (Math.PI/4)) % 8) + 8) % 8];
+      $('radarCard').textContent = '🚨 Робот: ' + Math.round(d) + ' м ' + a8;
+      $('radarCard').style.color = d < 14 ? '#ff4d4d' : (d < 28 ? '#ffb84d' : '#ff9d9d');
+    }
+    updateHatchRadar();
+    $('stateCard').textContent =
+      !robot || robot.mode === 'patrol' ? '🌑 Магазин закрыт · сбоев: ' + hazards
+      : robot.mode === 'clean' ? '🗑 Он убирает мусор'
+      : robot.target === player ? '🚨 ГОНИТСЯ ЗА ТОБОЙ'
+      : '🚨 Кого-то заметил';
+  }
+}
+
 let last = performance.now();
+document.addEventListener('visibilitychange', () => { last = performance.now(); });
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now-last)/1000); last = now;
-  if (state === 'play') {
-    time += dt;
-    for (const a of actors) if (a.alive) updateActor(a, dt);
-    if (asRobot) { updateAsRobot(dt); updateFx(dt); updateRobotCamera(dt); }
-    else {
-      if (robot) updateRobot(dt);
-      updateTorch(); updateTorch2();
-      updateFx(dt);
-      updateBarriers();
-      updatePuddles(dt);
-      updateCamera(dt);
-    }
-    if (asRobot) { /* HUD рисует updateAsRobot */ }
-    else if (phase === 'day') {
-      dayLeft -= dt;
-      const m = Math.floor(Math.max(0,dayLeft)/60), sec = Math.floor(Math.max(0,dayLeft)%60);
-      $('stateCard').textContent = '🕒 Магазин закроется через ' + m + ':' + String(sec).padStart(2,'0');
-      if (dayLeft <= 0) closeStore();
-      $('radarCard').textContent = robot && robot.mode === 'clean'
-        ? '🤖 Робот убирает мусор' : '🤖 Робот на обходе';
-      updateHatchRadar();
-    } else if (phase === 'night') {
-      // ночь портится постепенно: каждые 22 секунды новый сбой
-      hazardT -= dt;
-      if (hazardT <= 0) { hazardT = HAZARD_EVERY; spawnHazard(); }
-      if (robot) {
-        const dx = robot.x-player.x, dz = robot.z-player.z, d = Math.hypot(dx,dz);
-        const ang = Math.atan2(dx, dz) - yaw;                 // куда он относительно взгляда
-        const ARR = ['⬆','↗','➡','↘','⬇','↙','⬅','↖'];
-        const a8 = ARR[((Math.round(ang / (Math.PI/4)) % 8) + 8) % 8];
-        $('radarCard').textContent = '🚨 Робот: ' + Math.round(d) + ' м ' + a8;
-        $('radarCard').style.color = d < 14 ? '#ff4d4d' : (d < 28 ? '#ffb84d' : '#ff9d9d');
-      }
-      updateHatchRadar();
-      $('stateCard').textContent =
-        !robot || robot.mode === 'patrol' ? '🌑 Магазин закрыт · сбоев: ' + hazards
-        : robot.mode === 'clean' ? '🗑 Он убирает мусор'
-        : robot.target === player ? '🚨 ГОНИТСЯ ЗА ТОБОЙ'
-        : '🚨 Кого-то заметил';
-    }
-  }
+  // Длинный кадр делим на короткие шаги для коллизий, рисуем один раз.
+  const elapsed = Math.max(0, Math.min((now-last)/1000, 0.4));
+  last = now;
+  const steps = Math.ceil(elapsed*60);
+  for (let i=0; i<steps && state==='play' && !document.hidden; i++) updateShift(elapsed/steps);
   рисоватьКадр();
 }
 requestAnimationFrame(loop);
@@ -2686,7 +2705,7 @@ function goFullscreen() {
   }
 }
 $('ctrlHint').textContent = isTouch
-  ? 'Телефон: джойстик — идти, палец — камера. Тапни по товару — он в инвентаре, тапни по кассе — список и скан. 🔦 включает фонарик'
+  ? 'Телефон: слегка отклони джойстик для ходьбы, дальше к краю — для бега. Вторым пальцем поворачивай камеру. Тапни по товару — он в инвентаре, тапни по кассе — список и скан. 🔦 включает фонарик'
   : 'ПК: стрелки ↑↓←→ (как в Паучьем лабиринте) или WASD + мышь. Shift — бег, Пробел — прыжок. Клик по товару — взять, по кассе — список и скан. G — фонарик, F — толкнуть, Q — выбросить';
 $('startBtn').addEventListener('click', startGame);
 $('startBtn2').addEventListener('click', () => { вдвоём = true; asRobot = false; startGame(); });
