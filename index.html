@@ -160,7 +160,7 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon.png">
   <meta name="msapplication-TileImage" content="icon-192.png">
   <meta name="msapplication-TileColor" content="#6b21a8">
-  <script>window.__APP_VER = "5b25fc2a2c";</script>
+  <script>window.__APP_VER = "d8014f7190";</script>
 </head>
 <body>
 <div id="err"></div>
@@ -1982,7 +1982,7 @@ function startRobotMode() {
 }
 
 function updateAsRobot(dt) {
-  robotLeft -= dt;
+  if(!netHunt)robotLeft -= dt;
   // движение роботом (прыгать он не умеет)
   let mx = 0, mz = 0;
   if (keys.KeyW || keys.ArrowUp) mz -= 1;
@@ -2036,6 +2036,7 @@ function updateAsRobot(dt) {
     if (d < CFG.catchDist + 0.4) hitShopper(a);
   }
   if (robotLeft <= 0 && state === 'play') robotLose('⏰ УТРО. ОНИ ОТСИДЕЛИСЬ');
+  if(netHunt)return;
   $('stateCard').textContent = '🤖 Ты Робот-Дефект · ' + Math.max(0,Math.ceil(robotLeft)) + ' сек';
   $('taskCard').textContent = 'Поймано: ' + caught + ' / ' + shoppersTotal + ' · сбежали: ' + escapedCount;
   $('radarCard').textContent = vacOn ? '🌀 ПЫЛЕСОС · мусора съел ' + cleaned : '🔋 ' + Math.round(battery/cap*100) + '%';
@@ -2632,6 +2633,11 @@ function рисоватьКадр() {
 
 function updateShift(dt) {
   time += dt;
+  if(netHunt){
+    if(asRobot){updateAsRobot(dt);updateRobotCamera(dt);}
+    else{updateActor(player,dt);updateTorch();updateCamera(dt);}
+    return;
+  }
   for (const a of actors) if (a.alive) updateActor(a, dt);
   if (asRobot) { updateAsRobot(dt); updateFx(dt); updateRobotCamera(dt); }
   else {
@@ -2741,9 +2747,20 @@ function мкФигура(и, высота, корень) {
   п.scale.set(высота*1.5, высота*0.38, 1); п.position.y = высота*1.35; g.add(п);
   корень.add(g); return g;
 }
+let netHunt=false;
+window.МКДогонялки=hunter=>{
+  netHunt=true;asRobot=hunter;вдвоём=false;startGame();
+  for(const a of actors.filter(a=>a!==player))removeActor(a);
+  for(let i=actors.length-1;i>=0;i--)if(actors[i]!==player)actors.splice(i,1);robot.mesh.visible=hunter;
+  if(hunter){robot.x=0;robot.z=6;}else{player.x=0;player.z=22;phase='night';}
+  $('stateCard').textContent=hunter?'Ты — Робот-Дефект':'Ты — охранник';
+  $('taskCard').textContent=hunter?'Догони друзей в магазине':'Прячься от Робота-Дефекта';
+  hint($('taskCard').textContent);$('radarCard').textContent='';
+};
 window.__мкИгра = {
-  моиДанные() { try { return (state === 'play' && player ? { x:player.x, z:player.z, h:player.h || 0 } : null); } catch (_) { return null; } },
-  создать(и) { return мкФигура(и, 1.7, scene); },
+  моиДанные() { try { return (state === 'play' && player ? { x:asRobot?robot.x:player.x, z:asRobot?robot.z:player.z, h:asRobot?robot.heading:player.heading, y:asRobot?0:player.y } : null); } catch (_) { return null; } },
+  создать(и) { if(!netHunt)return мкФигура(и,1.7,scene);
+    const g=и.охотник?buildRobot():makeChar(и.цвет,true);const tag=мкПодпись(и.имя,и.цвет);tag.position.y=2.4;g.add(tag);scene.add(g);return g; },
   двигать(g, d) { if (!d) return; g.position.set(d.x || 0, d.y || 0, d.z || 0); g.rotation.y = d.h || 0; },
   убрать(g) { scene.remove(g); },
 };
