@@ -160,7 +160,7 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon.png">
   <meta name="msapplication-TileImage" content="icon-192.png">
   <meta name="msapplication-TileColor" content="#6b21a8">
-  <script>window.__APP_VER = "03c9d64bbf";</script>
+  <script>window.__APP_VER = "f75881144c";</script>
 </head>
 <body>
 <div id="err"></div>
@@ -533,7 +533,10 @@ const ITEMS = {
   phones: { name:'наушники',  em:'🎧', dept:'tech'  },
 };
 
+// Один образец на вид товара. У каждой копии свои положение и видимость.
+const itemModels = new Map();
 function makeItem(id) {
+  if (itemModels.has(id)) return itemModels.get(id).clone();
   const g = new THREE.Group(), P = plastic;
   const brown = P(0x5b3a1a, 0.8), leaf = P(0x22c55e, 0.6);
   const stem = (y, h=0.1) => { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.018,h,6), brown); s.position.y = y; g.add(s); return s; };
@@ -618,7 +621,8 @@ function makeItem(id) {
     default: { const b = new THREE.Mesh(new THREE.BoxGeometry(0.3,0.3,0.3), P(0x9ca3af)); b.position.y = 0.15; g.add(b); }
   }
   nightItem(g,id);nightBatchProduct(g);
-  return g;
+  itemModels.set(id, g);
+  return g.clone();
 }
 
 /* ---------- стеллаж с товарами ---------- */
@@ -1263,7 +1267,7 @@ renderer.domElement.addEventListener('pointerdown', e => {
   look = { id:e.pointerId, x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, t0:performance.now() };
 });
 const stickEl = $('stick');
-stickEl.addEventListener('pointerdown', e => { e.preventDefault(); stickId = e.pointerId; updStick(e.clientX, e.clientY); });
+stickEl.addEventListener('pointerdown', e => { e.preventDefault(); if (stickId !== null) return; stickId = e.pointerId; stickEl.setPointerCapture(e.pointerId); updStick(e.clientX, e.clientY); });
 addEventListener('pointermove', e => {
   if (stickId === e.pointerId) { updStick(e.clientX, e.clientY); return; }
   if (look && e.pointerId === look.id) {
@@ -1278,11 +1282,22 @@ function endPtr(e) {
     // короткий тычок без ведения = клик по предмету или кассе
     const moved = Math.hypot(e.clientX-look.x0, e.clientY-look.y0);
     const held = performance.now() - look.t0;
-    if (moved < 12 && held < 450) clickAt(e.clientX, e.clientY);
+    if (e.type === 'pointerup' && moved < 12 && held < 450) clickAt(e.clientX, e.clientY);
     look = null;
   }
   if (stickId === e.pointerId) { stickId = null; stickVec = {x:0,y:0}; $('knob').style.transform = ''; }
 }
+stickEl.addEventListener('lostpointercapture', endPtr);
+function resetControls() {
+  for (const key in keys) delete keys[key];
+  stickId = null; stickVec = {x:0,y:0}; look = null;
+  $('knob').style.transform = '';
+  for (const k in d2) d2[k] = 0;
+  document.querySelectorAll('#dpad2 .on').forEach(button => button.classList.remove('on'));
+  if (vacOn) setVac(false);
+}
+addEventListener('blur', resetControls);
+document.addEventListener('visibilitychange', () => { if (document.hidden) resetControls(); });
 function updStick(cx, cy) {
   const r = stickEl.getBoundingClientRect();
   let dx = cx-(r.left+r.width/2), dy = cy-(r.top+r.height/2);
@@ -1621,10 +1636,10 @@ function doPush() {
    ========================================================================= */
 let AC = null, soundOn = true;
 const ensureAC = () => AC || (AC = new (window.AudioContext || window.webkitAudioContext)());
-function tone(f, type, dur, vol) {
+function tone(f, type, dur, vol, when) {
   if (!soundOn || !f) return;
   try {
-    const ac = ensureAC(), t = ac.currentTime;
+    const ac = ensureAC(), t = when ?? ac.currentTime;
     const o = ac.createOscillator(), g = ac.createGain();
     o.connect(g); g.connect(ac.destination); o.type = type;
     o.frequency.setValueAtTime(f, t);
@@ -1640,7 +1655,7 @@ function sfx(kind) {
               click:[70,'square',0.09,0.15] }[kind];
   if (P) tone(P[0], P[1], P[2], P[3]);
 }
-function noise(dur, vol, cutoff) {
+function noise(dur, vol, cutoff, when) {
   if (!soundOn) return;
   try {
     const ac = ensureAC(), len = Math.floor(ac.sampleRate*dur);
@@ -1649,7 +1664,7 @@ function noise(dur, vol, cutoff) {
     const src = ac.createBufferSource(); src.buffer = buf;
     const f = ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value = cutoff;
     const g = ac.createGain(); g.gain.value = vol;
-    src.connect(f); f.connect(g); g.connect(ac.destination); src.start();
+    src.connect(f); f.connect(g); g.connect(ac.destination); src.start(when ?? ac.currentTime);
   } catch (_) {}
 }
 
@@ -1661,20 +1676,28 @@ const NIGHT_BASS = [55,0,0,58.3,0,0,55,0,49,0,0,51.9,0,0,49,0];
 function startMusic(mode) {
   if (musMode === mode) return;
   stopMusic(); musMode = mode; musStep = 0;
-  if (!soundOn) return;
-  musTimer = setInterval(() => {
-    if (!soundOn) return;
-    const i = musStep % 16;
-    if (mode === 'day') {
-      if (DAY_LEAD[i]) tone(DAY_LEAD[i], 'triangle', 0.22, 0.055);
-      if (DAY_BASS[i]) tone(DAY_BASS[i], 'sine', 0.32, 0.075);
-    } else {
-      if (NIGHT_BASS[i]) tone(NIGHT_BASS[i], 'sawtooth', 0.9, 0.085);
-      if (i % 8 === 0) noise(0.5, 0.05, 420);                 // шорох
-      if (i === 4 || i === 12) tone(1400 + Math.random()*500, 'sine', 0.06, 0.03);  // скрип
+  if (!soundOn || !AC) return;
+  const ac = AC, beat = mode === 'day' ? .21 : .34;
+  let next = ac.currentTime + beat;
+  function schedule() {
+    if (document.hidden || ac.state !== 'running') return;
+    const now = ac.currentTime;
+    if (next < now) { const missed = Math.ceil((now-next)/beat); musStep += missed; next += missed*beat; }
+    while (next < now + .42) {
+      const when = next;
+      const i = musStep % 16;
+      if (mode === 'day') {
+        if (DAY_LEAD[i]) tone(DAY_LEAD[i], 'triangle', 0.22, 0.055, when);
+        if (DAY_BASS[i]) tone(DAY_BASS[i], 'sine', 0.32, 0.075, when);
+      } else {
+        if (NIGHT_BASS[i]) tone(NIGHT_BASS[i], 'sawtooth', 0.9, 0.085, when);
+        if (i % 8 === 0) noise(0.5, 0.05, 420, when);                 // шорох
+        if (i === 4 || i === 12) tone(1400 + Math.random()*500, 'sine', 0.06, 0.03, when);  // скрип
+      }
+      musStep++; next += beat;
     }
-    musStep++;
-  }, mode === 'day' ? 210 : 340);
+  }
+  schedule(); musTimer = setInterval(schedule, 80);
 }
 function stopMusic() { if (musTimer) clearInterval(musTimer); musTimer = null; musMode = null; }
 
@@ -2052,6 +2075,8 @@ function setVac(on) {
 }
 
 function startGame() {
+  resetControls();
+  try { ensureAC().resume().catch(()=>{}); } catch (_) {}
   state = 'play'; time = 0; hearts = 3; updateHearts();
   coins = 0; cleaned = 0; escapedCount = 0;
   $('coinCard').textContent = '🪙 0';
@@ -2165,7 +2190,15 @@ function hurtPlayer(why, txt, кого) {
     sc.classList.add('hidden');
     if (hearts <= 0) { loseGame(); return; }
     state = 'play';
-    жертва.x = -жертва.x * 0.7; жертва.z = -жертва.z * 0.7;   // откидывает в другой конец
+    // После поимки ставим охранника в свободный проход подальше от робота.
+    const tx = -жертва.x * 0.7, tz = -жертва.z * 0.7;
+    let best = Infinity;
+    for (let j = 0; j < NAV.d; j++) for (let i = 0; i < NAV.w; i++) {
+      if (!NAV.grid[j*NAV.w+i]) continue;
+      const pos = navPos(i,j), dist = (pos.x-tx)**2 + (pos.z-tz)**2;
+      if (dist >= best || (robot && Math.hypot(pos.x-robot.x,pos.z-robot.z) < CFG.suckDist+2)) continue;
+      best = dist; жертва.x = pos.x; жертва.z = pos.z;
+    }
     жертва.vx = жертва.vz = 0;
     if (robot) { robot.mode = 'patrol'; robot.target = null; robot.seeT = 0; }
     bigMsg(why, 1.6, '#ff6b6b');
@@ -2211,7 +2244,7 @@ function robotSees(a) {
   if (d > range) return false;
   const fx = -Math.sin(robot.heading), fz = -Math.cos(robot.heading);
   const dot = (dx*fx + dz*fz) / (d || 1);
-  return dot > Math.cos(CFG.seeAngle * 2);
+  return dot > Math.cos(CFG.seeAngle * 2) && losClear(robot.x, robot.z, a.x, a.z, 0.05);
 }
 
 function updateRobot(dt) {
@@ -2318,7 +2351,7 @@ function updateRobot(dt) {
   for (const a of actors) {
     if (!a.alive) continue;
     const ax = robot.x-a.x, az = robot.z-a.z, ad = Math.hypot(ax,az);
-    if (ad < CFG.suckDist && chasing) {
+    if (ad < CFG.suckDist && chasing && losClear(robot.x, robot.z, a.x, a.z, 0.05)) {
       robot.sucking = true;
       const pull = CFG.suckPull * (1 - ad/CFG.suckDist);
       a.vx += ax/(ad||1) * pull * dt * 6; a.vz += az/(ad||1) * pull * dt * 6;
@@ -2636,10 +2669,19 @@ requestAnimationFrame(loop);
 /* =========================================================================
    СТАРТ
    ========================================================================= */
-function goFullscreen() {
+async function toggleGameFullscreen() {
   const el = document.documentElement;
-  if (!document.fullscreenElement && (isTouch || innerWidth < 900)) {
-    (el.requestFullscreen || el.webkitRequestFullscreen || (()=>{})).call(el).catch(()=>{});
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      await (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+    } else {
+      await (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+    }
+  } catch (_) { /* Браузер может оставить игру в обычном окне. */ }
+}
+function goFullscreen() {
+  if (!document.fullscreenElement && !document.webkitFullscreenElement && (isTouch || innerWidth < 900)) {
+    toggleGameFullscreen();
     if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{});
   }
 }
@@ -2650,10 +2692,7 @@ $('startBtn').addEventListener('click', startGame);
 $('startBtn2').addEventListener('click', () => { вдвоём = true; asRobot = false; startGame(); });
 $('shopBtn').addEventListener('click', openShop);
 $('shopBack').addEventListener('click', closeShop);
-$('fsBtn').addEventListener('click', () => {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen().catch(()=>{});
-});
+$('fsBtn').addEventListener('click', toggleGameFullscreen);
 
 /* мк-присутствие */
 /* ═══════════ 👀 ВИДЕТЬ ДРУГИХ ИГРОКОВ ПО СЕТИ ═══════════ */
