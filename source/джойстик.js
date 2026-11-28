@@ -1,0 +1,21 @@
+/* Общий экранный джойстик: независимый палец на каждого игрока. */
+(function(global){
+'use strict';const attached=[];
+function attach(element,options={}){
+ if(!element)throw new Error('Joystick element is missing');
+ if(!document.getElementById('mark-joystick-style')){const style=document.createElement('style');style.id='mark-joystick-style';style.textContent=`.mk-joystick.mk-joystick{width:128px!important;height:128px!important;box-sizing:border-box!important;border-radius:50%!important;border:2px solid #bce6ff99!important;background:radial-gradient(circle,#6fbff52e 0 36%,#193e6866 38% 68%,#99d9fa44 70% 72%,#0f294a55 74%)!important;grid-template-columns:none!important;grid-template-rows:none!important;gap:0!important;padding:0!important;touch-action:none!important;user-select:none!important;pointer-events:auto!important;box-shadow:inset 0 0 15px #94d8ff22,0 3px 14px #00182c44}.mk-joystick.mk-joystick::before,.mk-joystick.mk-joystick::after{content:none!important}.mk-joystick> :not(.mkj-knob){display:none!important}.mk-joystick>.mkj-knob{display:block!important;position:absolute;left:50%;top:50%;width:49px;height:49px;box-sizing:border-box;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d7f2ff,#70bde9 55%,#3180b4);border:2px solid #e1f6ff;box-shadow:0 3px 9px #001f3e88;pointer-events:none;transform:translate(calc(-50% + var(--mkjx,0px)),calc(-50% + var(--mkjy,0px)))}.mk-joystick[data-player="2"]>.mkj-knob{background:radial-gradient(circle at 35% 30%,#fff1be,#f0c86b 55%,#b48731)}body.coop .mk-joystick.mk-joystick{width:104px!important;height:104px!important}@media(max-height:460px){.mk-joystick.mk-joystick{width:100px!important;height:100px!important}}@media(max-width:520px){body.coop .mk-joystick.mk-joystick{width:92px!important;height:92px!important}}`;document.head.append(style);}
+ element.classList.add('mk-joystick');element.dataset.player=String(options.player||1);element.setAttribute('role','group');element.setAttribute('aria-label','Джойстик игрока '+(options.player||1));
+ const knob=document.createElement('div');knob.className='mkj-knob';knob.setAttribute('aria-hidden','true');element.append(knob);
+ const axis={x:0,y:0},dead=options.deadzone??.10;let pointer=null;
+ function publish(x,y,dx=0,dy=0){axis.x=x;axis.y=y;element.style.setProperty('--mkjx',dx+'px');element.style.setProperty('--mkjy',dy+'px');options.onChange?.({x,y});}
+ function reset(){if(pointer===null&&axis.x===0&&axis.y===0)return;const previous=pointer;pointer=null;publish(0,0);if(previous!==null){try{element.releasePointerCapture(previous);}catch(_){}}}
+ function update(x,y){const r=element.getBoundingClientRect(),radius=Math.max(12,Math.min(r.width,r.height)/2-25);let dx=x-r.left-r.width/2,dy=y-r.top-r.height/2;const length=Math.hypot(dx,dy),reach=Math.min(1,length/radius);if(length>radius){dx=dx/length*radius;dy=dy/length*radius;}const amount=reach<=dead?0:(reach-dead)/(1-dead);publish(length?dx/(Math.min(length,radius)||1)*amount:0,length?dy/(Math.min(length,radius)||1)*amount:0,dx,dy);}
+ element.addEventListener('pointerdown',e=>{if(pointer!==null||e.button>0)return;e.preventDefault();e.stopPropagation();pointer=e.pointerId;try{element.setPointerCapture(pointer);}catch(_){}update(e.clientX,e.clientY);});
+ addEventListener('pointermove',e=>{if(e.pointerId!==pointer)return;e.preventDefault();update(e.clientX,e.clientY);},{passive:false});
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])addEventListener(type,e=>{if(e.pointerId===pointer)reset();});
+ addEventListener('blur',reset);addEventListener('resize',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});element.addEventListener('contextmenu',e=>e.preventDefault());
+ const observer=new MutationObserver(()=>{if(pointer!==null&&(!element.getClientRects().length||getComputedStyle(element).visibility==='hidden'))reset();});for(let node=element;node&&node!==document.documentElement;node=node.parentElement)observer.observe(node,{attributes:true,attributeFilter:['class','style']});
+ const controller={element,axis,reset};attached.push(controller);return controller;
+}
+ global.MarkJoystick={attach,resetAll(){attached.forEach(c=>c.reset());},controllers:attached};
+})(window);
