@@ -1,0 +1,14 @@
+{
+  "events": [
+    {
+      "kind": "camera-wheels",
+      "at": 45.699548
+    },
+    {
+      "kind": "offscreen-pass",
+      "at": 79.229683
+    }
+  ],
+  "errors": [],
+  "corridor": true
+}
