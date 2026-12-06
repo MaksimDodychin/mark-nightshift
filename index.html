@@ -177,7 +177,7 @@ body #announce { inset:auto; top:calc(env(safe-area-inset-top, 0px) + 60px); lef
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon.png">
   <meta name="msapplication-TileImage" content="icon-192.png">
   <meta name="msapplication-TileColor" content="#6b21a8">
-  <script>window.__APP_VER = "d5bb52226c";</script>
+  <script>window.__APP_VER = "a395e2a9a1";</script>
 </head>
 <body>
 <div id="err"></div>
@@ -3064,7 +3064,7 @@ function updateShiftLights(){
   let visible=true;for(let parent=source.parent;parent;parent=parent.parent)if(!parent.visible){visible=false;break;}
   if(!visible)continue;
   source.getWorldPosition(source.userData.shiftPosition||(source.userData.shiftPosition=new THREE.Vector3()));
-  const distance=source.userData.shiftPosition.distanceToSquared(eye);
+  const distance=Math.min(source.userData.shiftPosition.distanceToSquared(eye),вдвоём&&player2&&!asRobot?source.userData.shiftPosition.distanceToSquared(camera2.position):Infinity);
   ranked.push({source,score:source.intensity/(1+distance)});
  }
  ranked.sort((a,b)=>b.score-a.score);

@@ -3051,7 +3051,7 @@ function updateShiftLights(){
   let visible=true;for(let parent=source.parent;parent;parent=parent.parent)if(!parent.visible){visible=false;break;}
   if(!visible)continue;
   source.getWorldPosition(source.userData.shiftPosition||(source.userData.shiftPosition=new THREE.Vector3()));
-  const distance=source.userData.shiftPosition.distanceToSquared(eye);
+  const distance=Math.min(source.userData.shiftPosition.distanceToSquared(eye),вдвоём&&player2&&!asRobot?source.userData.shiftPosition.distanceToSquared(camera2.position):Infinity);
   ranked.push({source,score:source.intensity/(1+distance)});
  }
  ranked.sort((a,b)=>b.score-a.score);
