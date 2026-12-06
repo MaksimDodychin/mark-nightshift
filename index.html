@@ -149,6 +149,22 @@
     #hint { font-size:11px; bottom:6px; }
   }
 </style>
+<style data-compact-notices>
+/* Сообщения о находках и событиях оставляют центр игры свободным. */
+body #bigMsg {
+ top:calc(env(safe-area-inset-top, 0px) + 60px) !important; bottom:auto !important;
+ left:50% !important; right:auto !important; transform:translateX(-50%) !important;
+ width:max-content; min-width:0; max-width:min(420px, calc(100vw - 32px)); box-sizing:border-box;
+ margin:0; padding:7px 12px; border-radius:12px; border:1px solid #ffffff30;
+ background:#101827e8; font:700 clamp(13px, 1.8vw, 16px)/1.35 system-ui, sans-serif !important;
+ text-shadow:0 1px 3px #0008; letter-spacing:0; text-align:center; white-space:pre-line;
+ pointer-events:none !important; overflow-wrap:anywhere; overflow:hidden; max-height:80px;
+ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3;
+}
+body #announce { inset:auto; top:calc(env(safe-area-inset-top, 0px) + 60px); left:50%; transform:translateX(-50%); width:min(420px, calc(100vw - 32px)); box-sizing:border-box; padding:8px 12px; border:1px solid #ffffff30; border-radius:12px; gap:0; background:#101827e8; pointer-events:none; }
+#announce .ann-en { display:none; }
+#announce .ann-ru { font-size:14px; line-height:1.35; color:#e2e8f0; }
+</style>
 
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -161,7 +177,7 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon.png">
   <meta name="msapplication-TileImage" content="icon-192.png">
   <meta name="msapplication-TileColor" content="#6b21a8">
-  <script>window.__APP_VER = "c84fc67e73";</script>
+  <script>window.__APP_VER = "d5bb52226c";</script>
 </head>
 <body>
 <div id="err"></div>
@@ -752,7 +768,7 @@ function addCoins(n, why) {
    СЦЕНА
    ========================================================================= */
 const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer:coarse)').matches ? 1.25 : 1.65));
+renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer:coarse)').matches ? 1 : 1.65));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // 🎨 мягкие тени и киношная тонировка — как в остальных играх
@@ -2399,10 +2415,13 @@ function updateAsRobot(dt) {
   if(!netHunt)robotLeft -= dt;
   // движение роботом (прыгать он не умеет)
   let mx = 0, mz = 0;
+  // Стрелки поворачивают робота на месте, как обещает подсказка управления.
+  const turn = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+  yaw -= turn * CFG.turnSpeed * dt;
   if (keys.KeyW || keys.ArrowUp) mz -= 1;
   if (keys.KeyS || keys.ArrowDown) mz += 1;
-  if (keys.KeyA || keys.ArrowLeft) mx -= 1;
-  if (keys.KeyD || keys.ArrowRight) mx += 1;
+  if (keys.KeyA) mx -= 1;
+  if (keys.KeyD) mx += 1;
   if (stickId !== null) { mx += stickVec.x; mz += stickVec.y; }
   const l = Math.hypot(mx,mz); if (l > 1) { mx/=l; mz/=l; }
   const sin = Math.sin(yaw), cos = Math.cos(yaw);
@@ -2412,6 +2431,7 @@ function updateAsRobot(dt) {
   robot.z += (cos*(-mz) + sin*mx) * sp * dt;
   collide(robot, robot.r);
   if (l) robot.heading = Math.atan2(-(sin*(-mz)-cos*mx), -(cos*(-mz)+sin*mx));
+  else if(turn) robot.heading = yaw + Math.PI;
   robot.mesh.position.set(robot.x, 0, robot.z);
   robot.mesh.rotation.y = robot.heading;
 
@@ -3025,9 +3045,37 @@ function камераЗа(a, cam, y, p, dt) {
   cam.position.lerp(new THREE.Vector3(tx, a.y + height, tz), 1 - Math.pow(0.0015, dt));
   cam.lookAt(a.x + Math.sin(y)*2, a.y + 1.4, a.z + Math.cos(y)*2);
 }
+/* Лимит настоящих источников света. Выключенные лампы раньше тоже попадали
+   в шейдер каждого товара. Постоянный пул не перекомпилирует шейдеры при поворотах. */
+const shiftLights={sources:[],pool:[],ready:false,position:new THREE.Vector3()};
+function prepareShiftLights(){
+ if(shiftLights.ready)return;
+ scene.traverse(o=>{if(o.isPointLight&&!o.userData.shiftLightSlot){shiftLights.sources.push(o);o.visible=false;}});
+ for(let i=0;i<(слабоеЖелезо?8:12);i++){
+  const light=new THREE.PointLight(0xffffff,0,1,2);light.userData.shiftLightSlot=true;scene.add(light);shiftLights.pool.push(light);
+ }
+ shiftLights.ready=true;
+}
+function updateShiftLights(){
+ prepareShiftLights();
+ const eye=shiftLights.position.copy(camera.position),ranked=[];
+ for(const source of shiftLights.sources){
+  if(source.intensity<=0)continue;
+  let visible=true;for(let parent=source.parent;parent;parent=parent.parent)if(!parent.visible){visible=false;break;}
+  if(!visible)continue;
+  source.getWorldPosition(source.userData.shiftPosition||(source.userData.shiftPosition=new THREE.Vector3()));
+  const distance=source.userData.shiftPosition.distanceToSquared(eye);
+  ranked.push({source,score:source.intensity/(1+distance)});
+ }
+ ranked.sort((a,b)=>b.score-a.score);
+ shiftLights.pool.forEach((slot,i)=>{const source=ranked[i]?.source;if(!source){slot.intensity=0;return;}
+  slot.position.copy(source.userData.shiftPosition);slot.color.copy(source.color);slot.intensity=source.intensity;slot.distance=source.distance;slot.decay=source.decay;
+ });
+}
 const _раз = new THREE.Vector2();
 function рисоватьКадр() {
   nightGrade();
+  updateShiftLights();
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   if (вдвоём && player2 && !asRobot) {
     renderer.getSize(_раз);
@@ -3093,6 +3141,11 @@ function updateShift(dt) {
   }
 }
 
+function advanceShift(elapsed){
+ const dt=Math.max(0,Math.min(elapsed,.1)),steps=Math.ceil(dt*60);
+ for(let i=0;i<steps&&state==='play'&&!document.hidden;i++)updateShift(dt/steps);
+ return steps;
+}
 let last = performance.now();
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 function loop(now) {
@@ -3100,8 +3153,9 @@ function loop(now) {
   // Длинный кадр делим на короткие шаги для коллизий, рисуем один раз.
   const elapsed = Math.max(0, Math.min((now-last)/1000, 0.4));
   last = now;
-  const steps = Math.ceil(elapsed*60);
-  for (let i=0; i<steps && state==='play' && !document.hidden; i++) updateShift(elapsed/steps);
+  // После зависшего кадра не проигрывать до 24 старых шагов движения подряд:
+  // иначе робот совершает резкий рывок и ещё сильнее задерживает следующий ввод.
+  advanceShift(elapsed);
   if (window.NightFilm?.active) window.NightFilm.render(elapsed);
   else рисоватьКадр();
 }
