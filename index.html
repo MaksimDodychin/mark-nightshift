@@ -177,7 +177,7 @@ body #announce { inset:auto; top:calc(env(safe-area-inset-top, 0px) + 60px); lef
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon.png">
   <meta name="msapplication-TileImage" content="icon-192.png">
   <meta name="msapplication-TileColor" content="#6b21a8">
-  <script>window.__APP_VER = "a395e2a9a1";</script>
+  <script>window.__APP_VER = "48526492a1";</script>
 </head>
 <body>
 <div id="err"></div>
@@ -1224,7 +1224,23 @@ function addPuddle(x, z) {
   puddles.push(rec);
   return rec;
 }
-function clearPuddles() { puddles.forEach(p => store.remove(p.group)); puddles.length = 0; }
+// Удалённые модели больше не занимают видеопамять. Общие ресурсы живой сцены сохраняем.
+function disposeTransientObjects(objects){
+  const geometries=new Set(),materials=new Set(),textures=new Set();
+  const visit=(root,add)=>root.traverse(o=>{
+    if(o.geometry) geometries[add?'add':'delete'](o.geometry);
+    for(const m of (Array.isArray(o.material)?o.material:[o.material])) if(m){
+      materials[add?'add':'delete'](m);
+      for(const value of Object.values(m)) if(value&&value.isTexture) textures[add?'add':'delete'](value);
+    }
+  });
+  for(const root of objects) if(root){visit(root,true);root.removeFromParent();}
+  visit(scene,false);
+  for(const t of [scene.background,scene.environment]) if(t&&t.isTexture) textures.delete(t);
+  geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());
+}
+
+function clearPuddles() { disposeTransientObjects(puddles.map(p=>p.group)); puddles.length = 0; }
 
 /* 🚧 перегораживающая лента с табличкой «Осторожно, мокрый пол» — пройти нельзя.
    Каждая новая лента укорачивает проходы: лабиринт растёт прямо во время смены. */
@@ -1266,7 +1282,8 @@ function addBarrier(x, z, horiz) {
   return rec;
 }
 function clearBarriers() {
-  barriers.forEach(b => { store.remove(b.group); const i = solids.indexOf(b.solid); if (i >= 0) solids.splice(i,1); });
+  disposeTransientObjects(barriers.map(b=>b.group));
+  barriers.forEach(b => { const i = solids.indexOf(b.solid); if (i >= 0) solids.splice(i,1); });
   barriers.length = 0;
   navBuild();
 }
@@ -1474,7 +1491,7 @@ function suckTrash(dt, power) {
     d.mesh.position.set(d.x, 0.05 + Math.min(0.45, (reach-dist)*0.1), d.z);
     d.mesh.rotation.y += dt*10; d.mesh.rotation.x += dt*6;
     if (dist < 1.25) {                                  // коснулся пасти — засосал
-      scene.remove(d.mesh); dropped.splice(i,1); ate++;
+      disposeTransientObjects([d.mesh]); dropped.splice(i,1); ate++;
       noise(0.2, 0.13, 1300); dustPuff(robot.x, 0.35, robot.z);
     }
   }
@@ -1517,12 +1534,8 @@ function spawnChar(x, z, hex, isPlayer) {
 }
 
 function removeActor(a) {
-  scene.remove(a.mesh);
-  if (a.тень) {
-    scene.remove(a.тень);
-    a.тень.geometry.dispose();
-    a.тень = null;
-  }
+  disposeTransientObjects([a.mesh,a.тень]);
+  a.тень=null;
 }
 
 function spawnRobot(x, z) {
@@ -1903,7 +1916,7 @@ function updateFx(dt) {
   for (let i=fxList.length-1;i>=0;i--) {
     const f = fxList[i]; f.t += dt; f.v.y -= 9*dt;
     f.mesh.position.addScaledVector(f.v, dt);
-    if (f.t >= f.life) { scene.remove(f.mesh); fxList.splice(i,1); }
+    if (f.t >= f.life) { disposeTransientObjects([f.mesh]); fxList.splice(i,1); }
   }
 }
 
@@ -2565,7 +2578,7 @@ function startGame() {
   $('taskCard').textContent = 'Списки: 0 / 3';
   $('listCard').classList.add('hidden');
   hatches.forEach(h => h.mark.material.emissiveIntensity = 0.25);
-  dropped.forEach(d => scene.remove(d.mesh)); dropped.length = 0;
+  disposeTransientObjects(dropped.map(d=>d.mesh)); dropped.length = 0;
   // покупатели намусорили за день — роботу есть чем заняться
   ['apple','banana','socks','battery','cap','lemon','shirt'].forEach((id, i) => {
     let x, z, a = (i/7)*Math.PI*2 + 0.4, rad = 12 + (i%3)*9;
@@ -2595,7 +2608,7 @@ function startGame() {
     const a = (i/6)*Math.PI*2;
     spawnChar(Math.cos(a)*24, Math.sin(a)*32, COLORS[i], false);
   }
-  if (robot) scene.remove(robot.mesh);
+  if (robot) disposeTransientObjects([robot.mesh]);
   spawnRobot(0, -HALL.d/2 + 10);
   yaw = 0; pitch = 0.12;
   shoppersTotal = actors.filter(a => !a.isPlayer && !a.isPlayer2).length;
