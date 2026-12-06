@@ -2833,6 +2833,10 @@ function updateActor(a, dt) {
     animateChar(a.mesh, 6, time);
     return;
   }
+  // Управляемый шаг отделён от внешнего толчка/тяги пылесоса.
+  // Иначе сглаживание скорости и трение дважды тормозят шаг и задерживают разворот.
+  const controlled = a.isPlayer || a.isPlayer2;
+  let inputX = 0, inputZ = 0;
   if (a.isPlayer2) {
     // 👥 второй охранник: только «танк» — W/S вперёд-назад, A/D повороты, плюс свой крестик
     let thr = 0, turn = 0;
@@ -2841,14 +2845,12 @@ function updateActor(a, dt) {
     if (keys.KeyA) turn -= 1;
     if (keys.KeyD) turn += 1;
     thr+=d2.u-d2.d;turn+=d2.r-d2.l;
-    a.heading -= turn * CFG.turnSpeed * dt;
-    const dd = ((a.heading - yaw2 + Math.PI*3) % (Math.PI*2)) - Math.PI;
-    yaw2 += dd * Math.min(1, dt*7);
+    yaw2 = Math.atan2(Math.sin(yaw2 - turn*CFG.turnSpeed*dt), Math.cos(yaw2 - turn*CFG.turnSpeed*dt));
+    a.heading = yaw2;
     let sp2 = (thr ? (keys.ShiftRight ? CFG.run : CFG.walk) : 0) * upgMul('speed');
     if (inPuddle(a)) sp2 *= 0.42;
     const wx2 = Math.sin(a.heading) * thr, wz2 = Math.cos(a.heading) * thr;
-    a.vx += (wx2*sp2 - a.vx) * Math.min(1, dt*10);
-    a.vz += (wz2*sp2 - a.vz) * Math.min(1, dt*10);
+    inputX = wx2*sp2; inputZ = wz2*sp2;
     a.speed = sp2;
   } else if (a.isPlayer) {
     // ── СТРЕЛКИ: танковое управление, как в «Паучьем лабиринте» ──
@@ -2879,11 +2881,12 @@ function updateActor(a, dt) {
 
     let wx, wz;
     if (tank) {
-      a.heading -= turn * CFG.turnSpeed * dt;            // стрелками крутишь себя
-      const d = ((a.heading - yaw + Math.PI*3) % (Math.PI*2)) - Math.PI;
-      yaw += d * Math.min(1, dt*7);                       // камера доворачивает за спину
-      wx = Math.sin(a.heading) * thr;
-      wz = Math.cos(a.heading) * thr;
+      // Стрелки начинают движение туда, куда сейчас смотрит камера,
+      // включая переход с мыши или джойстика. Сама камера сглаживается в камераЗа.
+      yaw = Math.atan2(Math.sin(yaw - turn*CFG.turnSpeed*dt), Math.cos(yaw - turn*CFG.turnSpeed*dt));
+      a.heading = yaw;
+      wx = Math.sin(yaw) * thr;
+      wz = Math.cos(yaw) * thr;
     } else {
       // камера смотрит вдоль (sin yaw, cos yaw); вправо от неё — (-cos yaw, sin yaw)
       const sin = Math.sin(yaw), cos = Math.cos(yaw);
@@ -2891,9 +2894,8 @@ function updateActor(a, dt) {
       wz = cos*(-mz) + sin*mx;
       if (l) a.heading = Math.atan2(wx, wz);
     }
-    a.vx += (wx*sp - a.vx) * Math.min(1, dt*10);
-    a.vz += (wz*sp - a.vz) * Math.min(1, dt*10);
-    a.speed = sp;
+    inputX = wx*sp; inputZ = wz*sp;
+    a.speed = Math.hypot(inputX,inputZ);
   } else if (asRobot) {
     updateShopper(a, dt);                          // умный бот: магазин, касса, люк
   } else {
@@ -2925,13 +2927,16 @@ function updateActor(a, dt) {
   a.y += a.vy * dt;
   if (a.y <= 0) { a.y = 0; a.vy = 0; }
 
-  a.x += a.vx * dt; a.z += a.vz * dt;
-  a.vx *= Math.pow(0.02, dt); a.vz *= Math.pow(0.02, dt);   // трение
+  const motionX = inputX + a.vx, motionZ = inputZ + a.vz;
+  a.x += motionX * dt; a.z += motionZ * dt;
+  // Сохраняем затухание внешней тяги; оно больше не задерживает клавиши.
+  const drag = controlled ? Math.exp(-14*dt) : Math.pow(0.02,dt);
+  a.vx *= drag; a.vz *= drag;
   collide(a, a.r);
   a.mesh.position.set(a.x, a.y, a.z);
   if (a.тень) { a.тень.position.set(a.x, 0.03, a.z); a.тень.material.opacity = Math.max(0.15, 1 - a.y*0.5); }
   a.mesh.rotation.y = a.heading;
-  animateChar(a.mesh, Math.hypot(a.vx, a.vz), time);
+  animateChar(a.mesh, Math.hypot(motionX, motionZ), time);
 }
 
 /* ---------- умный покупатель (режим за Робота-Дефекта) ----------
