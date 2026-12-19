@@ -148,6 +148,20 @@
     #stick { width:96px; height:96px; left:10px; bottom:10px; }
     #hint { font-size:11px; bottom:6px; }
   }
+
+/* Офис: неподвижные живые камеры, управление остаётся у второго игрока. */
+#officeFeed{position:fixed;inset:0;z-index:24;pointer-events:none;box-shadow:inset 0 0 80px #06141888;color:#e0fff3;font:700 16px system-ui}
+#officeFeed header{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#071e24e8;padding:10px 14px;border:1px solid #68dabb66;border-radius:12px}
+#officeFeed small{display:block;color:#9bccbd;font-size:12px;margin-top:3px}
+#officeFeed nav{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));left:12px;right:12px;display:flex;justify-content:center;gap:10px}
+#officeFeed button,#officeOpen{pointer-events:auto;min-height:48px;border:1px solid #8cebc788;border-radius:12px;background:#102e36ee;color:#e8fff6;padding:10px 16px;font:700 15px system-ui;cursor:pointer;touch-action:manipulation}
+#officeOpen{position:fixed;z-index:23;left:50%;bottom:108px;transform:translateX(-50%)}
+#officeSafe{position:fixed;z-index:12;top:100px;left:50%;transform:translateX(-50%);background:#12352ce8;border:1px solid #7edbb588;color:#b9ffde;border-radius:12px;padding:8px 12px;font:700 13px system-ui;pointer-events:none}
+body.office-watch #actions,body.office-watch #stick,body.office-watch #inv,body.office-watch #hint{visibility:hidden!important}
+body.coop #officeFeed{right:50%}body.coop #officeOpen,body.coop #officeSafe{left:25%}
+body.office-watch #officeSafe{display:none}
+body.office-watch:not(.coop) #hud,body.office-watch #hearts,body.office-watch #listCard,body.office-watch #mkl-bar,body.office-watch #mkn-мини,body.office-near-monitor #hint{visibility:hidden!important}
+@media(max-width:600px){#officeFeed header{padding:8px;font-size:14px}#officeFeed button{padding:8px 10px}#officeFeed nav{gap:6px}body.coop #officeFeed nav{flex-wrap:wrap}body.coop #officeFeed small{display:none}}
 </style>
 <style data-compact-notices>
 /* Сообщения о находках и событиях оставляют центр игры свободным. */
@@ -284,7 +298,7 @@ window.MarkScare = (() => {
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon.png">
   <meta name="msapplication-TileImage" content="icon-192.png">
   <meta name="msapplication-TileColor" content="#6b21a8">
-  <script>window.__APP_VER = "9bd8abc0c5";</script>
+  <script>window.__APP_VER = "304d89e036";</script>
 </head>
 <body>
 <div id="err"></div>
@@ -1220,6 +1234,73 @@ DEPTS.forEach(dep => {
   glow.position.set(0, 5.6, dep.z - 14.86); store.add(glow);
 });
 
+/* Офис из вступления: открытый вход для людей, запретная область для робота. */
+const OFFICE={minX:24,maxX:35.7,minZ:35.2,maxZ:43.7,desk:{x:29.8,z:41.5}};
+function inOffice(a,pad=0){return !!a&&a.x>OFFICE.minX-pad&&a.x<OFFICE.maxX+pad&&a.z>OFFICE.minZ-pad&&a.z<OFFICE.maxZ+pad;}
+const officeWalls=[];
+(function buildOffice(){
+ const blue=nightMat(0x244354),trim=nightMat(0x14322e),wood=nightMat(0x916a45),steel=nightMat(0x263641,.4,.5);
+ const wall=()=>{const m=blue.clone();m.transparent=true;return m;};
+ officeWalls.push(box(24,24.3,35.2,43.7,3.8,0,wall()));
+ officeWalls.push(box(24,28,35.2,35.5,3.8,0,wall()));
+ officeWalls.push(box(32.8,35.7,35.2,35.5,3.8,0,wall()));
+ box(28,32.8,35.2,35.5,.65,3.15,blue,false);
+ box(24.35,35.65,35.55,43.65,.035,.01,nightMat(0x344c50),false);
+ for(const x of [28,32.8])box(x-.07,x+.07,35.08,35.56,3.15,0,trim,false);
+ box(28,32.8,35.05,35.6,.04,.05,emisM(0x63e5b3,.6),false);
+ function label(title,sub,x,y,z,w,h){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),nightSurface(nightLabel(title,sub,'#9bffcc'),.65));m.position.set(x,y,z);m.rotation.y=Math.PI;store.add(m);return m;}
+ label('ОФИС · УКРЫТИЕ','РОБОТУ ВХОД ЗАПРЕЩЁН',30.4,3.48,35.03,4.6,.8);
+ label('КАМЕРЫ →','УКРЫТИЕ РЯДОМ С КАССАМИ',20,3.2,37,5,.9);
+ box(27.5,32.1,40.8,42.4,.15,1.15,wood);
+ for(const x of [27.7,31.9])for(const z of [41,42.2])box(x-.08,x+.08,z-.08,z+.08,1.15,0,steel,false);
+ const monitor=new THREE.Group();store.add(monitor);monitor.userData.officeMonitor=true;
+ nightBox(monitor,2.7,1.55,.18,29.8,2.25,41.8,steel);
+ nightBox(monitor,.16,.5,.18,29.8,1.48,41.8,steel);
+ nightBox(monitor,.85,.08,.55,29.8,1.28,41.8,steel);
+ label('ВИДЕОНАБЛЮДЕНИЕ','6 КАМЕР · НАЖМИ E',29.8,2.25,41.69,2.5,1.32);
+ nightBox(store,1.5,.07,.45,29.8,1.28,41.05,steel);
+ const chair=new THREE.Group();store.add(chair);nightBox(chair,1.1,.18,1,26.5,.8,40.8,steel);nightBox(chair,1.1,1,.15,26.5,1.3,41.3,steel);nightBox(chair,.12,.8,.12,26.5,.4,40.8,steel);
+ box(24.5,25.5,41.8,43.3,2.25,0,steel);
+ for(const y of [.5,1.15,1.8])nightBox(store,.05,.08,.4,25.54,y,42.55,wood);
+ const light=new THREE.PointLight(0x9debd0,24,16,2);light.position.set(30,3.4,39.7);store.add(light);
+ nightBox(store,2.2,.06,.5,30,3.7,39.7,emisM(0xa5fbd6,.8));
+})();
+const securityViews=[
+ {name:'Кассы',eye:[-23,6.6,42],at:[5,1,36]},
+ {name:'Фрукты и овощи',eye:[-32,6.8,-41],at:[-3,1,-29]},
+ {name:'Одежда',eye:[-32,6.8,-14],at:[-3,1,-2]},
+ {name:'Электроника',eye:[33,6.8,12],at:[7,1,25]},
+ {name:'Боковой проход',eye:[34,5.8,-40],at:[32,1,15]},
+ {name:'Офис · безопасная зона',eye:[35,3.2,36.4],at:[29,1.2,41]}
+];
+const securityCamera=new THREE.PerspectiveCamera(68,1,.1,180);
+let officeViewing=false,officeCameraIndex=0;
+const officeUI=document.createElement('div');officeUI.id='officeFeed';officeUI.className='hidden';
+officeUI.innerHTML='<header><div><span id="officeCamName"></span><small>● ПРЯМОЙ ЭФИР · ты в укрытии</small></div><button id="officeClose" aria-label="Выйти из просмотра камер">Выйти ✕</button></header><nav><button id="officePrev" aria-label="Предыдущая камера">◀ Назад</button><button id="officeNext" aria-label="Следующая камера">Вперёд ▶</button></nav>';
+document.body.appendChild(officeUI);
+const officeOpen=document.createElement('button');officeOpen.id='officeOpen';officeOpen.className='hidden';officeOpen.textContent='📹 Смотреть камеры · E';document.body.appendChild(officeOpen);
+const officeSafe=document.createElement('div');officeSafe.id='officeSafe';officeSafe.className='hidden';officeSafe.textContent='🛡 Офис — здесь робот тебя не достанет';document.body.appendChild(officeSafe);
+function nearOfficeMonitor(){return state==='play'&&!asRobot&&inOffice(player)&&Math.hypot(player.x-OFFICE.desk.x,player.z-OFFICE.desk.z)<3.5;}
+function selectOfficeCamera(delta=0){officeCameraIndex=(officeCameraIndex+delta+securityViews.length)%securityViews.length;const v=securityViews[officeCameraIndex];securityCamera.position.fromArray(v.eye);securityCamera.lookAt(...v.at);$('officeCamName').textContent=`КАМ ${officeCameraIndex+1}/${securityViews.length} · ${v.name}`;}
+function openOfficeCameras(){if(!nearOfficeMonitor())return;resetControls();officeViewing=true;document.body.classList.add('office-watch');officeUI.classList.remove('hidden');officeOpen.classList.add('hidden');selectOfficeCamera();}
+function closeOfficeCameras(){if(!officeViewing)return;officeViewing=false;document.body.classList.remove('office-watch');officeUI.classList.add('hidden');resetControls();}
+$('officePrev').onclick=()=>selectOfficeCamera(-1);$('officeNext').onclick=()=>selectOfficeCamera(1);$('officeClose').onclick=closeOfficeCameras;officeOpen.onclick=openOfficeCameras;
+function updateOfficeUI(){
+ document.body.classList.toggle('office-near-monitor',nearOfficeMonitor());
+ if(officeViewing&&!nearOfficeMonitor())closeOfficeCameras();
+ officeOpen.classList.toggle('hidden',officeViewing||!nearOfficeMonitor());
+ officeSafe.classList.toggle('hidden',state!=='play'||asRobot||!inOffice(player));
+ // В маленьком офисе стены остаются препятствиями, но не закрывают героя от камеры.
+ const inside=state==='play'&&!asRobot&&(inOffice(player)||(вдвоём&&inOffice(player2)));
+ for(const w of officeWalls){w.material.opacity=inside&&!officeViewing?.16:1;w.material.depthWrite=!inside||officeViewing;}
+}
+function renderSecurityView(){
+ const oldHemi=hemi.intensity,near=scene.fog.near,far=scene.fog.far;
+ hemi.intensity=Math.max(oldHemi,.62);scene.fog.near=55;scene.fog.far=160;
+ updateShiftLights(securityCamera);renderer.render(scene,securityCamera);
+ hemi.intensity=oldHemi;scene.fog.near=near;scene.fog.far=far;
+}
+
 /* ---------- кассы ---------- */
 const tills = [];
 for (let i=0;i<3;i++) {
@@ -1289,7 +1370,7 @@ function buildCart(x, z, rot) {
 
 /* ---------- люки в полу ---------- */
 const hatches = [];
-[[-31,-40],[18,-34],[-2,-16],[32,-2],[-33,4],[9,16],[-24,32],[33,38],[-33,40]].forEach(([x,z], i) => {
+[[-31,-40],[18,-34],[-2,-16],[32,-2],[-33,4],[9,16],[-24,32],[21,39],[-33,40]].forEach(([x,z], i) => {
   const real = i % 2 === 0;                       // настоящих несколько, фальшивых тоже
   const g = new THREE.Group();
   const frame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 2.2), metalM(0x6b7280));
@@ -1399,6 +1480,7 @@ function findBarrierSpot() {
   for (let t=0; t<60; t++) {
     const horiz = Math.random() < 0.5;
     const x = (Math.random()-0.5)*(HALL.w-14), z = (Math.random()-0.5)*(HALL.d-14);
+    if(inOffice({x,z},5))continue; // Не перекрываем единственный вход в укрытие.
     if (Math.hypot(x-player.x, z-player.z) < 14) continue;
     if (robot && Math.hypot(x-robot.x, z-robot.z) < 8) continue;
     if (hatches.some(h => Math.hypot(h.x-x, h.z-z) < 7)) continue;
@@ -1654,7 +1736,7 @@ function spawnRobot(x, z) {
 }
 
 /* маршрут обхода */
-const WAYPOINTS = [[-31,-38],[31,-38],[31,-16],[-31,-16],[-31,10],[31,10],[31,36],[-31,36]];
+const WAYPOINTS = [[-31,-38],[31,-38],[31,-16],[-31,-16],[-31,10],[31,10],[31,32],[-31,36]];
 
 /* =========================================================================
    КОЛЛИЗИИ
@@ -1662,7 +1744,7 @@ const WAYPOINTS = [[-31,-38],[31,-38],[31,-16],[-31,-16],[-31,10],[31,10],[31,36
 function collide(p, r) {
   const W = HALL.w/2 - r, D = HALL.d/2 - r;
   p.x = Math.max(-W, Math.min(W, p.x)); p.z = Math.max(-D, Math.min(D, p.z));
-  for (const s of solids) {
+  for (const s of (p===robot?[...solids,OFFICE]:solids)) {
     const cx = Math.max(s.minX, Math.min(p.x, s.maxX));
     const cz = Math.max(s.minZ, Math.min(p.z, s.maxZ));
     const dx = p.x-cx, dz = p.z-cz, d2 = dx*dx+dz*dz;
@@ -1680,7 +1762,8 @@ function collide(p, r) {
    Раньше робот ехал строго по прямой к цели: упёрся в стеллаж — и стоял на месте,
    будто дожидается игрока. Теперь он щупает направления вокруг цели и едет
    по первому свободному, а если совсем зажало — уходит в объезд. */
-function freeAt(x, z, r) {
+function freeAt(x, z, r, avoidOffice=false) {
+  if(avoidOffice&&inOffice({x,z},r))return false;
   if (Math.abs(x) > HALL.w/2 - r || Math.abs(z) > HALL.d/2 - r) return false;
   for (const s of solids) {
     if (x > s.minX-r && x < s.maxX+r && z > s.minZ-r && z < s.maxZ+r) return false;
@@ -1690,13 +1773,15 @@ function freeAt(x, z, r) {
 /* ---------- КАРТА ПРОХОДИМОСТИ + ПОИСК ПУТИ (BFS) ----------
    Одного «щупания вокруг» мало: в лабиринте 72×88 робот кружил вокруг стеллажа
    и не мог доехать до цели. Поэтому строим сетку проходимых клеток и ищем путь. */
-const NAV = { cell:1.6, w:0, d:0, grid:null };
+const NAV = { cell:1.6, w:0, d:0, grid:null, robotGrid:null };
 function navBuild() {
   NAV.w = Math.ceil(HALL.w / NAV.cell); NAV.d = Math.ceil(HALL.d / NAV.cell);
   NAV.grid = new Uint8Array(NAV.w * NAV.d);
+  NAV.robotGrid = new Uint8Array(NAV.w * NAV.d);
   for (let i=0;i<NAV.w;i++) for (let j=0;j<NAV.d;j++) {
     const p = navPos(i,j);
     NAV.grid[j*NAV.w+i] = freeAt(p.x, p.z, 0.85) ? 1 : 0;
+    NAV.robotGrid[j*NAV.w+i]=NAV.grid[j*NAV.w+i]&&!inOffice(p,.85)?1:0;
   }
 }
 function navPos(i, j) { return { x:-HALL.w/2 + (i+0.5)*NAV.cell, z:-HALL.d/2 + (j+0.5)*NAV.cell }; }
@@ -1704,22 +1789,23 @@ function navIdx(x, z) {
   return [ Math.max(0, Math.min(NAV.w-1, Math.floor((x + HALL.w/2)/NAV.cell))),
            Math.max(0, Math.min(NAV.d-1, Math.floor((z + HALL.d/2)/NAV.cell))) ];
 }
-function navFreeNear(i, j) {                    // цель в стеллаже — берём ближайшую свободную клетку
-  if (NAV.grid[j*NAV.w+i]) return [i,j];
+function navFreeNear(i, j, grid=NAV.grid) {                    // цель в стеллаже — берём ближайшую свободную клетку
+  if (grid[j*NAV.w+i]) return [i,j];
   for (let r=1;r<=6;r++) for (let di=-r;di<=r;di++) for (let dj=-r;dj<=r;dj++) {
     if (Math.max(Math.abs(di),Math.abs(dj)) !== r) continue;
     const ni = i+di, nj = j+dj;
     if (ni<0||nj<0||ni>=NAV.w||nj>=NAV.d) continue;
-    if (NAV.grid[nj*NAV.w+ni]) return [ni,nj];
+    if (grid[nj*NAV.w+ni]) return [ni,nj];
   }
   return null;
 }
 /* ближайшая путевая точка на пути к цели (или null, если пути нет) */
-function navStep(fromX, fromZ, tx, tz) {
+function navStep(fromX, fromZ, tx, tz, avoidOffice=false) {
   if (!NAV.grid) navBuild();
+  const grid=avoidOffice?NAV.robotGrid:NAV.grid;
   const [si, sj] = navIdx(fromX, fromZ);
-  const g = navFreeNear(...navIdx(tx, tz)); if (!g) return null;
-  const start = navFreeNear(si, sj); if (!start) return null;
+  const g = navFreeNear(...navIdx(tx, tz),grid); if (!g) return null;
+  const start = navFreeNear(si, sj,grid); if (!start) return null;
   const W = NAV.w, D = NAV.d, total = W*D;
   const prev = new Int32Array(total).fill(-1);
   const q = new Int32Array(total);
@@ -1734,7 +1820,7 @@ function navStep(fromX, fromZ, tx, tz) {
       const ni = ci + (k===0?1:k===1?-1:0), nj = cj + (k===2?1:k===3?-1:0);
       if (ni<0||nj<0||ni>=W||nj>=D) continue;
       const nb = nj*W+ni;
-      if (prev[nb] !== -1 || !NAV.grid[nb]) continue;
+      if (prev[nb] !== -1 || !grid[nb]) continue;
       prev[nb] = cur; q[tail++] = nb;
     }
   }
@@ -1746,20 +1832,20 @@ function navStep(fromX, fromZ, tx, tz) {
   return navPos(ci, cj);
 }
 /* прямая видимость: если до цели чисто — идём напрямик, без всякого поиска */
-function losClear(ax, az, bx, bz, r) {
+function losClear(ax, az, bx, bz, r, avoidOffice=false) {
   const d = Math.hypot(bx-ax, bz-az), n = Math.max(1, Math.ceil(d/0.7));
   for (let i=1;i<=n;i++) { const t = i/n;
-    if (!freeAt(ax + (bx-ax)*t, az + (bz-az)*t, r)) return false; }
+    if (!freeAt(ax + (bx-ax)*t, az + (bz-az)*t, r, avoidOffice)) return false; }
   return true;
 }
 /* куда реально ехать в этом кадре: напрямик или по найденному пути */
 function pathPoint(ent, tx, tz, dt, r) {
-  if (losClear(ent.x, ent.z, tx, tz, r*0.85)) { ent.navNext = null; return { x:tx, z:tz }; }
+  if (losClear(ent.x, ent.z, tx, tz, r*0.85,ent===robot)) { ent.navNext = null; return { x:tx, z:tz }; }
   ent.navT = (ent.navT || 0) - dt;
   const сменилась = !ent.navGoal || Math.hypot(ent.navGoal.x-tx, ent.navGoal.z-tz) > 2.5;
   if (ent.navT <= 0 || сменилась || !ent.navNext) {
     ent.navT = 0.35; ent.navGoal = { x:tx, z:tz };
-    ent.navNext = navStep(ent.x, ent.z, tx, tz);
+    ent.navNext = navStep(ent.x, ent.z, tx, tz,ent===robot);
   }
   if (!ent.navNext) return { x:tx, z:tz };
   if (Math.hypot(ent.navNext.x-ent.x, ent.navNext.z-ent.z) < 1.0) ent.navT = 0;
@@ -1791,6 +1877,11 @@ function trackStuck(ent, dt) {
    ========================================================================= */
 const keys = {};
 addEventListener('keydown', e => {
+  if(officeViewing){
+    if(['Escape','KeyE'].includes(e.code)){e.preventDefault();closeOfficeCameras();return;}
+    if(e.code==='ArrowLeft'||e.code==='ArrowRight'){e.preventDefault();selectOfficeCamera(e.code==='ArrowLeft'?-1:1);return;}
+    if(!(вдвоём&&['KeyW','KeyA','KeyS','KeyD','ShiftRight'].includes(e.code))){e.preventDefault();return;}
+  }
   keys[e.code] = true;
   if (e.code === 'Space') { doJump(); e.preventDefault(); }
   if (e.code.startsWith('Arrow')) e.preventDefault();
@@ -1821,7 +1912,7 @@ const camera2 = new THREE.PerspectiveCamera(62, 1, 0.05, 200);
 const d2 = { u:0, d:0, l:0, r:0 };
 
 renderer.domElement.addEventListener('pointerdown', e => {
-  if (state !== 'play') return;
+  if (state !== 'play'||officeViewing) return;
   look = { id:e.pointerId, x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, t0:performance.now() };
 });
 const stickEl = $('stick');
@@ -2028,7 +2119,8 @@ function updateFx(dt) {
 }
 
 function doTake() {
-  if (state !== 'play') return;
+  if (state !== 'play'||officeViewing) return;
+  if(nearOfficeMonitor()){openOfficeCameras();return;}
   const till = nearTill();                             // касса важнее всего рядом
   if (till) {
     if (!tillWorks()) return;
@@ -2077,13 +2169,14 @@ function doDrop() {
    ========================================================================= */
 const rayc = new THREE.Raycaster();
 function clickAt(px, py) {
-  if (state !== 'play') return;
+  if (state !== 'play'||officeViewing) return;
   const ndc = new THREE.Vector2((px/innerWidth)*2-1, -(py/innerHeight)*2+1);
   rayc.setFromCamera(ndc, camera);
   const hits = rayc.intersectObjects(store.children, true);
   for (const h of hits) {
     let o = h.object, ref = null, kind = null;
     while (o) {
+      if(o.userData?.officeMonitor){if(nearOfficeMonitor())openOfficeCameras();else hint('Подойди к монитору в офисе');return;}
       if (o.userData && o.userData.itemRef) { ref = o.userData.itemRef; kind = 'item'; break; }
       if (o.userData && o.userData.tillRef) { ref = o.userData.tillRef; kind = 'till'; break; }
       if (o.userData && o.userData.magnetRef) { ref = o.userData.magnetRef; kind = 'magnet'; break; }
@@ -2340,7 +2433,8 @@ function spawnHazard() {
     // лужа подальше от игрока, чтобы не возникала под ногами
     let x, z, tries = 0;
     do { x = (Math.random()-0.5)*(HALL.w-8); z = (Math.random()-0.5)*(HALL.d-8); tries++; }
-    while (tries < 30 && Math.hypot(x-player.x, z-player.z) < 12);
+    while (tries < 30 && (Math.hypot(x-player.x, z-player.z) < 12||inOffice({x,z},5)));
+    if(inOffice({x,z},5))return;
     addPuddle(x, z);
     noise(0.6, 0.14, 600);
     bigMsg('💧 ГДЕ-ТО РАЗЛИЛОСЬ', 1.8, '#7dd3fc');
@@ -2580,7 +2674,7 @@ function updateAsRobot(dt) {
   // всасываем покупателей
   const reach = CFG.suckDist * 1.6 * upgMul('suction');
   for (const a of actors) {
-    if (!a.alive) continue;
+    if (!a.alive||inOffice(a)||!losClear(robot.x,robot.z,a.x,a.z,.05)) continue;
     const dx = robot.x-a.x, dz = robot.z-a.z, d = Math.hypot(dx,dz) || 1;
     if (d < 13) a.panic = Math.max(a.panic, 2);
     if (vacOn && d < reach) {
@@ -2598,7 +2692,7 @@ function updateAsRobot(dt) {
 
 /* покупателю сняли жизнь; жизни кончились — запылесосен насовсем */
 function hitShopper(a) {
-  if (a.hitCD > 0 || !a.alive) return;
+  if (a.hitCD > 0 || !a.alive||inOffice(a)) return;
   a.lives = (a.lives === undefined ? 3 : a.lives) - 1;
   a.hitCD = 1.3;
   if (a.pips && a.pips[a.lives]) a.pips[a.lives].visible = false;
@@ -2643,6 +2737,7 @@ function setVac(on) {
 }
 
 function startGame() {
+  closeOfficeCameras();
   resetControls();
   try { ensureAC().resume().catch(()=>{}); } catch (_) {}
   state = 'play'; time = 0; hearts = 3; updateHearts();
@@ -2742,6 +2837,7 @@ function scream() {
 function hurtPlayer(why, txt, кого) {
   if (state !== 'play') return;
   const жертва = кого || player;
+  closeOfficeCameras();
   hearts--; updateHearts();
   // 😱 СКРИМЕР
   state = 'scare';
@@ -2799,6 +2895,7 @@ function winGame() {
 
 /* ---------- робот ---------- */
 function robotSees(a) {
+  if(inOffice(a))return false;
   const dx = a.x-robot.x, dz = a.z-robot.z, d = Math.hypot(dx,dz);
   // 👻 призрачный костюм: боты замечают тебя только вплотную
   const range = CFG.seeDist * ((a.isPlayer && ghostActive()) ? 0.28 : 1);
@@ -2809,6 +2906,8 @@ function robotSees(a) {
 }
 
 function updateRobot(dt) {
+  if(inOffice(robot.target)){robot.target=null;robot.mode='patrol';robot.seeT=0;robot.hunt=0;robot.navNext=null;}
+  if(inOffice(robot.trash)){robot.trash=null;robot.mode='patrol';}
   const u = robot.mesh.userData;
   if (robotStun > 0) {                                  // 🧲 вырублен магнитом
     robotStun -= dt;
@@ -2840,7 +2939,7 @@ function updateRobot(dt) {
   if (robot.mode !== 'chase' && dropped.length) {
     let bestD = null, bd = 1e9;
     for (const d of dropped) {
-      if (d.skipT > time) continue;                     // к этому не подобраться — позже
+      if (d.skipT > time||inOffice(d)) continue;                     // к этому не подобраться — позже
       const dd = Math.hypot(d.x-robot.x, d.z-robot.z);
       if (dd < bd) { bd = dd; bestD = d; }
     }
@@ -2858,7 +2957,7 @@ function updateRobot(dt) {
     tx = robot.trash.x; tz = robot.trash.z; sp = CFG.robotPatrol * 1.3;
   } else if (robot.mode === 'chase' && robot.target) {
     tx = robot.target.x; tz = robot.target.z; sp = CFG.robotChase;
-  } else if (phase === 'night') {
+  } else if (phase === 'night'&&!inOffice(player)) {
     // ночью он не наматывает круги, а прочёсывает магазин В СТОРОНУ игрока —
     // иначе в таком лабиринте его можно не встретить за всю игру
     robot.hunt -= dt;
@@ -2883,6 +2982,7 @@ function updateRobot(dt) {
     robot.dtx = robot.x + Math.sin(a)*10; robot.dtz = robot.z + Math.cos(a)*10;
   }
   if (robot.detourT > 0) { robot.detourT -= dt; tx = robot.dtx; tz = robot.dtz; }
+  if(inOffice({x:tx,z:tz},robot.r)){tx=30.4;tz=32;}
   const way = pathPoint(robot, tx, tz, dt, robot.r);
   const dir = Math.atan2(way.x-robot.x, way.z-robot.z);
   robot.x += Math.sin(dir) * sp * dt; robot.z += Math.cos(dir) * sp * dt;
@@ -2910,7 +3010,7 @@ function updateRobot(dt) {
   // пылесос: вблизи включает всасывание и тянет к себе
   robot.sucking = false;
   for (const a of actors) {
-    if (!a.alive) continue;
+    if (!a.alive||inOffice(a)) continue;
     const ax = robot.x-a.x, az = robot.z-a.z, ad = Math.hypot(ax,az);
     if (ad < CFG.suckDist && chasing && losClear(robot.x, robot.z, a.x, a.z, 0.05)) {
       robot.sucking = true;
@@ -2932,6 +3032,7 @@ function updateRobot(dt) {
 
 /* ---------- люди ---------- */
 function updateActor(a, dt) {
+  if(officeViewing&&a===player){if(!nearOfficeMonitor())closeOfficeCameras();else{a.vx=0;a.vz=0;a.vy=0;a.y=0;a.shove=0;a.speed=0;a.mesh.position.set(a.x,0,a.z);animateChar(a.mesh,0,time);return;}}
   // толкнули — летит, пока не затормозит; рулить в это время не может
   if (a.shove > 0) {
     a.shove -= dt;
@@ -3157,7 +3258,8 @@ function updateCamera(dt) {
   if (вдвоём && player2) камераЗа(player2, camera2, yaw2, 0.1, dt);
 }
 function камераЗа(a, cam, y, p, dt) {
-  const dist = 8.5, height = 4.6 + p*4;
+  const inside=inOffice(a);
+  const dist = inside?3.5:8.5, height = inside?2.7:4.6 + p*4;
   const tx = a.x - Math.sin(y)*dist;
   const tz = a.z - Math.cos(y)*dist;
   cam.position.lerp(new THREE.Vector3(tx, a.y + height, tz), 1 - Math.pow(0.0015, dt));
@@ -3174,9 +3276,9 @@ function prepareShiftLights(){
  }
  shiftLights.ready=true;
 }
-function updateShiftLights(){
+function updateShiftLights(viewCamera=camera){
  prepareShiftLights();
- const eye=shiftLights.position.copy(camera.position),ranked=[];
+ const eye=shiftLights.position.copy(viewCamera.position),ranked=[];
  for(const source of shiftLights.sources){
   if(source.intensity<=0)continue;
   let visible=true;for(let parent=source.parent;parent;parent=parent.parent)if(!parent.visible){visible=false;break;}
@@ -3192,6 +3294,7 @@ function updateShiftLights(){
 }
 const _раз = new THREE.Vector2();
 function рисоватьКадр() {
+  updateOfficeUI();
   nightGrade();
   updateShiftLights();
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
@@ -3201,14 +3304,16 @@ function рисоватьКадр() {
     const w = Math.floor(_раз.x), h = Math.floor(_раз.y), hw = Math.floor(w/2);
     renderer.setScissorTest(true);
     renderer.setViewport(0, 0, hw, h); renderer.setScissor(0, 0, hw, h);
-    camera.aspect = hw/h; camera.updateProjectionMatrix(); renderer.render(scene, camera);
+    const view=officeViewing?securityCamera:camera;view.aspect=hw/h;view.updateProjectionMatrix();
+    if(officeViewing)renderSecurityView();else renderer.render(scene,camera);
     renderer.setViewport(hw, 0, w-hw, h); renderer.setScissor(hw, 0, w-hw, h);
     renderer.shadowMap.needsUpdate=false;
+    updateShiftLights(camera2);
     camera2.aspect = (w-hw)/h; camera2.updateProjectionMatrix(); renderer.render(scene, camera2);
     renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
   } else {
-    camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
-    renderer.render(scene, camera);
+    const view=officeViewing?securityCamera:camera;view.aspect=innerWidth/innerHeight;view.updateProjectionMatrix();
+    if(officeViewing)renderSecurityView();else renderer.render(scene,camera);
   }
 }
 
