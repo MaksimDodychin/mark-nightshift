@@ -165,6 +165,113 @@ body #announce { inset:auto; top:calc(env(safe-area-inset-top, 0px) + 60px); lef
 #announce .ann-en { display:none; }
 #announce .ann-ru { font-size:14px; line-height:1.35; color:#e2e8f0; }
 </style>
+<!-- MARK_SCARE_START -->
+<script>
+/* Original animated close-ups. Embedded by обновить-скримеры.py; no network assets. */
+window.MarkScare = (() => {
+  const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n));
+  let active=null,raf=0;
+  function stop(){
+    cancelAnimationFrame(raf);raf=0;
+    if(active){active.stopSound?.();active.root.classList.remove('mk-scare-active');active=null;}
+  }
+  const css=document.createElement('style');css.textContent=`
+    .mk-scare-active{z-index:2147483000!important;animation:none!important;transform:none!important;background:#020305!important;overflow:hidden!important}
+    .mk-scare-active>.face,.mk-scare-active>.emoji,.mk-scare-active>canvas:not(.mk-scare-film){display:none!important}
+    .mk-scare-film{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+    .mk-scare-active>.txt{position:absolute;bottom:8%;z-index:2;font:700 clamp(16px,3vw,25px) system-ui!important;letter-spacing:1px!important;color:#c1b4bc!important;text-shadow:0 2px 6px #000!important;opacity:0}
+  `;document.head.append(css);
+  function sound(ctx,kind,output=ctx?.destination){
+    if(!ctx||ctx.state!=='running')return ()=>{};
+    const now=ctx.currentTime,rate=ctx.sampleRate,duration=1.18;
+    const buffer=ctx.createBuffer(1,Math.ceil(rate*duration),rate),data=buffer.getChannelData(0);
+    let low=0,phase=0;
+    for(let i=0;i<data.length;i++){
+      const t=i/rate,env=Math.min(1,t/.014)*Math.exp(-t*3.4),n=Math.random()*2-1;
+      low=low*.91+n*.09;phase+=2*Math.PI*(kind==='spider'?235-170*t/duration:140-91*t/duration)/rate;
+      const grit=kind==='spider'?n*.30+Math.sin(phase*3.17)*.13:Math.sin(phase*2.03)*.19+n*.12;
+      data[i]=Math.tanh((low*2.5+Math.sin(phase)*.34+grit)*1.6)*env*.22;
+    }
+    const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter();src.buffer=buffer;
+    filter.type='lowpass';filter.frequency.value=kind==='spider'?2600:1900;src.connect(filter);filter.connect(output);
+    src.onended=()=>{src.disconnect();filter.disconnect();};src.start(now);
+    return ()=>{try{src.stop();}catch(_){};};
+  }
+  function ellipse(g,x,y,rx,ry,fill){g.fillStyle=fill;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill();}
+  function eye(g,x,y,r,t){
+    const glow=g.createRadialGradient(x,y,1,x,y,r*3.4);glow.addColorStop(0,'#ffb4a1');glow.addColorStop(.24,'#ed302d');glow.addColorStop(1,'#ff152000');
+    ellipse(g,x,y,r*3.4,r*3.4,glow);ellipse(g,x,y,r,r,'#c91f20');ellipse(g,x+Math.sin(t*7)*2,y,r*.25,r*.87,'#070405');ellipse(g,x-r*.27,y-r*.35,r*.18,r*.18,'#ffe7dc');
+  }
+  function spider(g,t,eyesOnly){
+    if(!eyesOnly){
+      for(const sign of [-1,1])for(let i=0;i<4;i++){
+        const sway=Math.sin(t*15+i*1.8)*14;
+        g.strokeStyle='#2d2630';g.lineWidth=17-i*1.3;g.lineCap='round';g.beginPath();g.moveTo(sign*78,10+i*22);g.lineTo(sign*(160+i*14),-115+i*57+sway);g.lineTo(sign*(270+i*18),95+i*54-sway);g.stroke();
+        g.strokeStyle='#62535c';g.lineWidth=2;g.stroke();
+        for(let h=0;h<9;h++){const x=sign*(100+h*10+i*9),y=-40+i*40+h*9;g.beginPath();g.moveTo(x,y);g.lineTo(x+sign*10,y-14);g.stroke();}
+      }
+      const shell=g.createRadialGradient(-30,-75,5,0,12,164);shell.addColorStop(0,'#6b5860');shell.addColorStop(.45,'#2c252f');shell.addColorStop(1,'#08070c');
+      ellipse(g,0,18,125,133,shell);ellipse(g,0,100,58,43,'#08060a');
+      for(const sign of [-1,1]){
+        g.fillStyle='#86727a';g.beginPath();g.moveTo(sign*28,77);g.bezierCurveTo(sign*105,86,sign*82,176,sign*15,198);g.bezierCurveTo(sign*44,151,sign*49,132,sign*13,111);g.closePath();g.fill();
+        g.strokeStyle='#4b3b48';g.lineWidth=2;g.stroke();
+      }
+      for(let i=0;i<75;i++){const a=i*2.399,x=Math.cos(a)*110,y=Math.sin(a)*116+8;g.strokeStyle=i%3?'#443440':'#8c7378';g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x*1.12,y*1.1-9);g.stroke();}
+    }
+    for(const [x,y,r]of[[-36,-22,23],[36,-22,23],[-77,-48,12],[77,-48,12],[-45,-77,9],[45,-77,9]])eye(g,x,y,r,t);
+  }
+  function robot(g,t,eyesOnly,kind){
+    if(!eyesOnly){
+      const steel=g.createLinearGradient(-155,-120,140,130);steel.addColorStop(0,kind==='robot'?'#d0d5d9':'#697481');steel.addColorStop(.28,'#5c6873');steel.addColorStop(.55,'#252c37');steel.addColorStop(1,'#080c14');
+      g.fillStyle=steel;g.beginPath();g.roundRect(-155,-123,310,259,kind==='robot'?32:78);g.fill();g.strokeStyle='#798897';g.lineWidth=3;g.stroke();
+      g.fillStyle=kind==='robot'?'#122c56':'#101921';g.fillRect(-151,-59,302,26);
+      for(const s of [-1,1]){
+        ellipse(g,s*132,-98,6,6,'#10151c');g.strokeStyle='#92949a';g.lineWidth=1;g.beginPath();g.moveTo(s*132-3,-100);g.lineTo(s*132+3,-96);g.stroke();
+        g.strokeStyle='#151b25';g.lineWidth=23;g.beginPath();g.moveTo(s*138,80);g.bezierCurveTo(s*226,115,s*215,-35,s*280,-65);g.stroke();
+        g.strokeStyle='#52616d';g.lineWidth=4;g.stroke();
+      }
+      ellipse(g,0,88,121,59,'#0c1019');ellipse(g,0,92,102,45,'#010204');
+      for(let i=0;i<11;i++){
+        const x=-100+i*20,edge=Math.sqrt(Math.max(0,1-x*x/12100)),y=88-49*edge;
+        g.fillStyle='#9aa5ac';g.beginPath();g.moveTo(x-7,y);g.lineTo(x+7,y);g.lineTo(x+Math.sin(t*13+i)*3,y+22);g.fill();
+        g.fillStyle='#616e7c';g.beginPath();g.moveTo(x-7,88+49*edge);g.lineTo(x+7,88+49*edge);g.lineTo(x,88+27*edge);g.fill();
+      }
+      g.strokeStyle='#313c46';g.lineWidth=2;
+      for(let i=0;i<14;i++){const x=-130+i*19;g.beginPath();g.moveTo(x,-107+(i%3)*8);g.lineTo(x+9,-82);g.stroke();}
+      for(const s of [-1,1]){g.save();g.translate(s*122,151);g.rotate(t*10*s);g.strokeStyle='#7d8790';g.lineWidth=7;for(let i=0;i<5;i++){g.rotate(Math.PI*2/5);g.beginPath();g.moveTo(6,0);g.lineTo(58,8);g.stroke();}ellipse(g,0,0,13,13,'#232e3b');g.restore();}
+    }
+    eye(g,-60,-5,25,t);eye(g,60,-5,25,t);
+  }
+  function draw(canvas,kind,t,level=1){
+    const g=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+    g.fillStyle='#020305';g.fillRect(0,0,w,h);
+    const lunge=clamp((t-.18)/.19),eased=1-Math.pow(1-lunge,3),fade=1-clamp((t-1.10)/.28);
+    const base=Math.min(w/550,h/470),scale=base*(.16+eased*(1.10+level*.045));
+    g.save();g.translate(w*.5+Math.sin(t*51)*eased*4,h*.47+Math.cos(t*39)*eased*3);g.rotate(Math.sin(t*19)*.025*eased);g.scale(scale,scale);g.globalAlpha=fade;
+    if(t>.06)(kind==='spider'?spider(g,t,t<.18):robot(g,t,t<.18,kind));g.restore();
+    const shade=g.createRadialGradient(w/2,h*.46,Math.min(w,h)*.17,w/2,h*.46,Math.max(w,h)*.67);shade.addColorStop(0,'#00000000');shade.addColorStop(1,'#000000ed');g.fillStyle=shade;g.fillRect(0,0,w,h);
+  }
+  function start(root,kind,{level=1,onImpact}={}){
+    stop();let canvas=root.querySelector('.mk-scare-film');if(!canvas){canvas=document.createElement('canvas');canvas.className='mk-scare-film';canvas.setAttribute('aria-hidden','true');root.append(canvas);}
+    const dpr=Math.min(devicePixelRatio||1,1.5);canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr);
+    root.classList.add('mk-scare-active');const text=root.querySelector('.txt');if(text)text.style.opacity='0';
+    active={root,canvas,kind,level,started:performance.now(),impact:false,stopSound:null};draw(canvas,kind,0,level);
+    function frame(now){
+      const a=active;if(!a||a.root!==root)return;
+      if(root.classList.contains('hidden')||root.style.display==='none'){stop();return;}
+      const t=(now-a.started)/1000;
+      if(t>=.18&&!a.impact){a.impact=true;a.stopSound=onImpact?.();}
+      draw(canvas,kind,t,level);if(text)text.style.opacity=t>.95?String(clamp((t-.95)*5)):'0';
+      if(t<1.4)raf=requestAnimationFrame(frame);else raf=0;
+    }
+    raf=requestAnimationFrame(frame);return active;
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+  return {start,stop,sound,draw,get active(){return active;}};
+})();
+
+</script>
+<!-- MARK_SCARE_END -->
 
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -177,7 +284,7 @@ body #announce { inset:auto; top:calc(env(safe-area-inset-top, 0px) + 60px); lef
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon.png">
   <meta name="msapplication-TileImage" content="icon-192.png">
   <meta name="msapplication-TileColor" content="#6b21a8">
-  <script>window.__APP_VER = "6c0603db0c";</script>
+  <script>window.__APP_VER = "9bd8abc0c5";</script>
 </head>
 <body>
 <div id="err"></div>
@@ -2574,7 +2681,7 @@ function startGame() {
   addPuddle(-24, -32); addPuddle(12, 10);                // и всего две лужи
   puddles.forEach(p => { p.fade = 1; p.m.material.opacity = 0.72; p.rim.material.opacity = 0.35; });
   hazards = 0; hazardT = HAZARD_EVERY;
-  $('scare').classList.add('hidden'); $('winScreen').classList.add('hidden');
+  $('scare').classList.add('hidden'); MarkScare.stop(); $('winScreen').classList.add('hidden');
   $('taskCard').textContent = 'Списки: 0 / 3';
   $('listCard').classList.add('hidden');
   hatches.forEach(h => h.mark.material.emissiveIntensity = 0.25);
@@ -2629,14 +2736,7 @@ function startGame() {
 
 function scream() {
   if (!soundOn) return;
-  noise(0.7, 0.45, 1800);
-  try {
-    const ac = ensureAC(), t = ac.currentTime;
-    const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sawtooth';
-    o.frequency.setValueAtTime(1200, t); o.frequency.exponentialRampToValueAtTime(70, t+0.8);
-    g.gain.setValueAtTime(0.32, t); g.gain.exponentialRampToValueAtTime(0.001, t+0.9);
-    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+0.95);
-  } catch (_) {}
+  return MarkScare.sound(ensureAC(),'robot');
 }
 
 function hurtPlayer(why, txt, кого) {
@@ -2646,9 +2746,9 @@ function hurtPlayer(why, txt, кого) {
   // 😱 СКРИМЕР
   state = 'scare';
   const sc = $('scare'); sc.querySelector('.txt').textContent = txt || 'ТЕБЯ СХВАТИЛИ';
-  sc.classList.remove('hidden'); scream();
+  sc.classList.remove('hidden'); MarkScare.start(sc,'robot',{onImpact:scream});
   setTimeout(() => {
-    sc.classList.add('hidden');
+    sc.classList.add('hidden'); MarkScare.stop();
     if (hearts <= 0) { loseGame(); return; }
     state = 'play';
     // После поимки ставим охранника в свободный проход подальше от робота.
